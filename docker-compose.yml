@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  order-db:
+    image: postgres:15-alpine
+    container_name: order-db
+    environment:
+      POSTGRES_DB: order_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - order-db-data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - eci-network
+
+  order-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: order-service
+    environment:
+      DEBUG: "False"
+      SECRET_KEY: "your-secret-key-change-in-production"
+      DB_NAME: order_db
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: order-db
+      DB_PORT: 5432
+      # 👇 Point to existing RabbitMQ container
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      # 👇 Other services (if in same network)
+      CATALOG_SERVICE_URL: http://catalog-service:8001
+      INVENTORY_SERVICE_URL: http://inventory-service:8002
+      PAYMENT_SERVICE_URL: http://payment-service:8004
+      SHIPPING_SERVICE_URL: http://shipping-service:8006
+    ports:
+      - "8003:8003"
+    depends_on:
+      order-db:
+        condition: service_healthy
+    volumes:
+      - /c/naveen/mtech/ss/order-svc/logs:/app/logs
+    networks:
+      - eci-network
+    restart: unless-stopped
+
+volumes:
+  order-db-data:
+
+networks:
+  eci-network:
+    external: true  # 👈 Use the existing shared network (same as RabbitMQ)
